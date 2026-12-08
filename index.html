@@ -25,8 +25,9 @@
 </main>
 <script>
 // Página de ativação (SPEC-010, RF03). Não guarda segredo: recebe do GLPI, depois do "#", a chave
-// pública (k), o endereço de volta (v) e o código de ativação (c), inscreve o aparelho e volta ao
-// GLPI levando a inscrição e o código.
+// pública (k), o endereço de volta (v, a origem do GLPI) e o código de ativação (c). Inscreve o
+// aparelho e devolve a inscrição e o código à aba do GLPI que abriu esta página (postMessage, só
+// para a origem do GLPI); a aba do GLPI, ainda com a sessão, grava. Depois volta ao GLPI.
 (function () {
   var dados = new URLSearchParams(location.hash.slice(1));
   var chave = dados.get('k'), volta = dados.get('v'), codigo = dados.get('c');
@@ -52,7 +53,7 @@
     return saida;
   }
 
-  if (!chave || !codigo || !/^https?:\/\//.test(volta || '')) {
+  if (!chave || !codigo || !/^https?:\/\/[^\/?#]+$/.test(volta || '') || !window.opener) {
     botao.hidden = true;
     document.getElementById('texto').hidden = true;
     erro.textContent = 'Abra esta página pelo botão Ativar este celular, no GLPI.';
@@ -82,9 +83,10 @@
         });
       })
       .then(function (inscricao) {
-        var separador = volta.indexOf('?') === -1 ? '?' : '&';
-        location.href = volta + separador + 'codigo=' + encodeURIComponent(codigo)
-          + '&inscricao=' + encodeURIComponent(JSON.stringify(inscricao));
+        window.opener.postMessage({ tipo: 'schutze-inscricao', codigo: codigo, inscricao: inscricao.toJSON() }, volta);
+        window.close();
+        // Se o navegador não fechar a aba, volta ao GLPI por aqui.
+        location.href = volta;
       })
       .catch(function () { falhar(semSuporte, true); });
   });
