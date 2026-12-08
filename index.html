@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Avisos do GLPI Schütze</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem 1.25rem; display: flex; justify-content: center; }
+  main { max-width: 28rem; width: 100%; }
+  h1 { font-size: 1.4rem; }
+  button { font: inherit; font-weight: 600; padding: .8rem 1.4rem; border: 0; border-radius: .5rem; background: #2f6fb3; color: #fff; width: 100%; }
+  button:disabled { opacity: .7; }
+  #erro { color: #c62828; }
+  @media (prefers-color-scheme: dark) { #erro { color: #ef9a9a; } button { background: #4a8fd6; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Avisos do GLPI Schütze</h1>
+  <p id="texto">Toque em Permitir para receber no celular os avisos da sua agenda.</p>
+  <button id="permitir" type="button">Permitir avisos</button>
+  <div id="erro" role="alert"></div>
+</main>
+<script>
+// Página de ativação (SPEC-010, RF03). Não guarda segredo: recebe do GLPI, depois do "#", a chave
+// pública (k), o endereço de volta (v) e o código de ativação (c), inscreve o aparelho e volta ao
+// GLPI levando a inscrição e o código.
+(function () {
+  var dados = new URLSearchParams(location.hash.slice(1));
+  var chave = dados.get('k'), volta = dados.get('v'), codigo = dados.get('c');
+  var botao = document.getElementById('permitir');
+  var erro = document.getElementById('erro');
+
+  function falhar(mensagem, comVolta) {
+    botao.disabled = false;
+    botao.textContent = 'Permitir avisos';
+    erro.textContent = mensagem + ' ';
+    if (comVolta) {
+      var link = document.createElement('a');
+      link.href = volta;
+      link.textContent = 'Voltar ao GLPI';
+      erro.appendChild(link);
+    }
+  }
+
+  function bytes(base64url) {
+    var texto = atob(base64url.replace(/-/g, '+').replace(/_/g, '/'));
+    var saida = new Uint8Array(texto.length);
+    for (var i = 0; i < texto.length; i++) saida[i] = texto.charCodeAt(i);
+    return saida;
+  }
+
+  if (!chave || !codigo || !/^https?:\/\//.test(volta || '')) {
+    botao.hidden = true;
+    document.getElementById('texto').hidden = true;
+    erro.textContent = 'Abra esta página pelo botão Ativar este celular, no GLPI.';
+    return;
+  }
+  history.replaceState(null, '', location.pathname);
+
+  botao.addEventListener('click', function () {
+    var semSuporte = 'Este navegador não permite avisos. Use o Chrome no Android e permita as notificações.';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      falhar(semSuporte, true);
+      return;
+    }
+    botao.disabled = true;
+    botao.textContent = 'Ativando…';
+    erro.textContent = '';
+    Notification.requestPermission()
+      .then(function (permissao) {
+        if (permissao !== 'granted') throw new Error('permissao');
+        return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
+      })
+      .then(function (registro) {
+        return registro.pushManager.getSubscription().then(function (atual) {
+          return atual ? atual.unsubscribe() : true;
+        }).then(function () {
+          return registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(chave) });
+        });
+      })
+      .then(function (inscricao) {
+        var separador = volta.indexOf('?') === -1 ? '?' : '&';
+        location.href = volta + separador + 'codigo=' + encodeURIComponent(codigo)
+          + '&inscricao=' + encodeURIComponent(JSON.stringify(inscricao));
+      })
+      .catch(function () { falhar(semSuporte, true); });
+  });
+})();
+</script>
+</body>
+</html>
