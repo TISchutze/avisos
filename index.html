@@ -12,6 +12,8 @@
   h1 { font-size: 1.4rem; }
   button { font: inherit; font-weight: 600; padding: .8rem 1.4rem; border: 0; border-radius: .5rem; background: #2f6fb3; color: #fff; width: 100%; }
   button:disabled { opacity: .7; }
+  .girando { display: inline-block; width: 1em; height: 1em; margin-right: .5em; vertical-align: -.15em; border: .15em solid currentColor; border-right-color: transparent; border-radius: 50%; animation: girar .75s linear infinite; }
+  @keyframes girar { to { transform: rotate(360deg); } }
   #erro { color: #c62828; }
   @media (prefers-color-scheme: dark) { #erro { color: #ef9a9a; } button { background: #4a8fd6; } }
 </style>
@@ -68,7 +70,7 @@
       return;
     }
     botao.disabled = true;
-    botao.textContent = 'Ativando…';
+    botao.innerHTML = '<span class="girando" aria-hidden="true"></span>Ativando…';
     erro.textContent = '';
     Notification.requestPermission()
       .then(function (permissao) {

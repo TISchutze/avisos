@@ -10,8 +10,11 @@ self.addEventListener('push', function (evento) {
   } catch (e) {
     aviso = { titulo: evento.data.text() };
   }
+  // Ícone: a marca da Schütze; selo: a silhueta branca na barra de status do Android (UI-010).
   evento.waitUntil(self.registration.showNotification(aviso.titulo || 'Aviso do GLPI', {
     body: aviso.corpo || '',
+    icon: new URL('icone-192.png', self.registration.scope).href,
+    badge: new URL('selo-96.png', self.registration.scope).href,
     data: { url: aviso.url || '' }
   }));
 });
