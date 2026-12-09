@@ -83,15 +83,7 @@
         });
       })
       .then(function (inscricao) {
-        // O Chrome no Android informa sempre "Android 10" no navegador; a versão real só sai por
-        // aqui, em página HTTPS, e vai junto para a identificação do celular no GLPI.
-        var dados = navigator.userAgentData && navigator.userAgentData.getHighEntropyValues
-          ? navigator.userAgentData.getHighEntropyValues(['platformVersion']).catch(function () { return {}; })
-          : Promise.resolve({});
-        return dados.then(function (v) { return { inscricao: inscricao, versao: v.platformVersion || '' }; });
-      })
-      .then(function (r) {
-        window.opener.postMessage({ tipo: 'schutze-inscricao', codigo: codigo, inscricao: r.inscricao.toJSON(), versaoSistema: r.versao }, volta);
+        window.opener.postMessage({ tipo: 'schutze-inscricao', codigo: codigo, inscricao: inscricao.toJSON() }, volta);
         window.close();
         // Se o navegador não fechar a aba, volta ao GLPI por aqui.
         location.href = volta;
