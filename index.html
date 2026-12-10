@@ -30,6 +30,16 @@
 // pública (k), o endereço de volta (v, a origem do GLPI) e o código de ativação (c). Inscreve o
 // aparelho e devolve a inscrição e o código à aba do GLPI que abriu esta página (postMessage, só
 // para a origem do GLPI); a aba do GLPI, ainda com a sessão, grava. Depois volta ao GLPI.
+//
+// RN15: só aceita as chaves públicas do push dos GLPI da Schütze, escritas abaixo. Chave pública não
+// é segredo nem revela o endereço do GLPI; o serviço de push só entrega aviso assinado com a chave
+// privada, que fica no GLPI. Quando um GLPI gera chaves, a chave pública dele (Configurar, no módulo
+// Notificações) entra aqui antes de ativar celulares nele.
+var CHAVES = [
+  // desenvolvimento
+  'BLEy11bQe9us3ZE7YbwP8gcS1NVSW1DHpjrBVwm5K7vTrPtkvS5_TE_gThI9NwjRzvNQbdwVwsulbTEtUY1ixDI'
+];
+
 (function () {
   var dados = new URLSearchParams(location.hash.slice(1));
   var chave = dados.get('k'), volta = dados.get('v'), codigo = dados.get('c');
@@ -48,6 +58,14 @@
     }
   }
 
+  function mesmaChave(buffer, nova) {
+    if (!buffer) return false;
+    var atual = new Uint8Array(buffer);
+    if (atual.length !== nova.length) return false;
+    for (var i = 0; i < nova.length; i++) if (atual[i] !== nova[i]) return false;
+    return true;
+  }
+
   function bytes(base64url) {
     var texto = atob(base64url.replace(/-/g, '+').replace(/_/g, '/'));
     var saida = new Uint8Array(texto.length);
@@ -55,10 +73,19 @@
     return saida;
   }
 
-  if (!chave || !codigo || !/^https?:\/\/[^\/?#]+$/.test(volta || '') || !window.opener) {
+  function recusar(mensagem) {
     botao.hidden = true;
     document.getElementById('texto').hidden = true;
-    erro.textContent = 'Abra esta página pelo botão Ativar este celular, no GLPI.';
+    erro.textContent = mensagem;
+  }
+
+  // CE08: chave que não está na lista não inscreve nada.
+  if (chave && CHAVES.indexOf(chave) < 0) {
+    recusar('Esta página não reconhece este GLPI. Avise a TI.');
+    return;
+  }
+  if (!chave || !codigo || !/^https?:\/\/[^\/?#]+$/.test(volta || '') || !window.opener) {
+    recusar('Abra esta página pelo botão Ativar este celular, no GLPI.');
     return;
   }
   history.replaceState(null, '', location.pathname);
@@ -78,10 +105,13 @@
         return navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
       })
       .then(function (registro) {
+        var nova = bytes(chave);
         return registro.pushManager.getSubscription().then(function (atual) {
-          return atual ? atual.unsubscribe() : true;
-        }).then(function () {
-          return registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(chave) });
+          // RF03, CA27: com a mesma chave, reaproveita a inscrição em vez de cancelá-la.
+          if (atual && mesmaChave(atual.options.applicationServerKey, nova)) return atual;
+          return (atual ? atual.unsubscribe() : Promise.resolve(true)).then(function () {
+            return registro.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: nova });
+          });
         });
       })
       .then(function (inscricao) {
